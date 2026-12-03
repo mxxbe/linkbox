@@ -202,10 +202,10 @@ func TestFinalURLOnlyWhenRedirected(t *testing.T) {
 func TestDescribeDropsTheLibraryPrefix(t *testing.T) {
 	err := errors.New("httpclient: the request to https://a.test failed: remote error: tls: internal error")
 
-	if got := describe(err); got != "remote error: tls: internal error" {
+	if got := describe(err, 10*time.Second); got != "remote error: tls: internal error" {
 		t.Errorf("got %q", got)
 	}
-	if got := describe(errors.New("plain")); got != "plain" {
+	if got := describe(errors.New("plain"), time.Second); got != "plain" {
 		t.Errorf("got %q", got)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"app/services"
 	"app/support/monitoring"
 	"app/tests"
 )
@@ -15,7 +16,7 @@ func TestAProbeNeverReachesTheServersOwnNetwork(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit = true }))
 	defer server.Close()
 
-	check := monitoring.Probe(client.Context(), server.URL)
+	check := monitoring.Probe(client.Context(), server.URL, services.From(client.Context()).Probe)
 
 	if hit {
 		t.Fatal("the probe connected to a loopback address")

@@ -20,10 +20,15 @@ import (
 	"app/models"
 )
 
-const (
-	probeTimeout  = 10 * time.Second
-	titleScanSize = 128 << 10
-)
+const titleScanSize = 128 << 10
+
+// ProbeSettings come from the environment, see services.New.
+type ProbeSettings struct {
+	// Timeout is how long one probe may take, from DNS lookup to the last byte.
+	Timeout time.Duration
+	// UserAgent tells the probed site who is calling.
+	UserAgent string
+}
 
 var titlePattern = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 
@@ -120,27 +125,27 @@ func (tr *trace) set(field *time.Duration, d time.Duration) {
 
 // Probe requests the target once, on a fresh connection, and returns what it measured.
 // A probe never returns an error: a failed request is a result too.
-func Probe(ctx context.Context, target string) models.Check {
+func Probe(ctx context.Context, target string, settings ProbeSettings) models.Check {
 	tr := &trace{started: time.Now()}
 	transport := &tracingTransport{
 		trace: tr,
 		base: &http.Transport{
-			DialContext:         (&net.Dialer{Timeout: probeTimeout, Control: refuseInternal}).DialContext,
-			TLSHandshakeTimeout: probeTimeout,
+			DialContext:         (&net.Dialer{Timeout: settings.Timeout, Control: refuseInternal}).DialContext,
+			TLSHandshakeTimeout: settings.Timeout,
 			DisableKeepAlives:   true,
 			ForceAttemptHTTP2:   true,
 		},
 	}
 	defer transport.base.CloseIdleConnections()
 
-	res, err := httpclient.Transport(transport).Timeout(probeTimeout).Get(ctx, target)
+	res, err := httpclient.Transport(transport).Timeout(settings.Timeout).UserAgent(settings.UserAgent).Get(ctx, target)
 	elapsed := time.Since(tr.started).Milliseconds()
 
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 
 	if err != nil {
-		message := describe(err)
+		message := describe(err, settings.Timeout)
 
 		return models.Check{Error: &message, Redirects: max(tr.redirects-1, 0), RemoteIP: text(tr.remoteIP)}
 	}
@@ -250,9 +255,9 @@ func text(value string) *string {
 }
 
 // describe keeps the reason and drops the library's "the request to <url> failed:" prefix.
-func describe(err error) string {
+func describe(err error, timeout time.Duration) string {
 	if conn, ok := errors.AsType[*httpclient.ConnectionError](err); ok && conn.Timeout() {
-		return fmt.Sprintf("timeout after %d s", int(probeTimeout.Seconds()))
+		return fmt.Sprintf("timeout after %s", timeout)
 	}
 
 	message := err.Error()

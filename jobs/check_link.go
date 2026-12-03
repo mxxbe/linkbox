@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/queue"
 
 	"app/models"
+	"app/services"
 	"app/support/monitoring"
 )
 
@@ -25,7 +26,7 @@ func (j CheckLink) Handle(ctx context.Context) error {
 		return err
 	}
 
-	check := monitoring.Probe(ctx, link.URL)
+	check := monitoring.Probe(ctx, link.URL, services.From(ctx).Probe)
 	check.LinkID = link.ID
 
 	return model.Create(ctx, &check)
