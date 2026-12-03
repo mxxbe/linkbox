@@ -5,8 +5,12 @@ Kleiner Uptime-Monitor, gebaut mit [Laravel for Go](https://laravel.com/go/docs)
 - Registrierung, Login, Logout (Session-Auth)
 - Link hinzufügen: sofort eine erste Prüfung, danach jede Minute
 - Jede Prüfung wird gespeichert (`link_checks`): Status, Antwortzeit, Fehler
-- Dashboard: letzte Antwortzeit, Durchschnitt und p99 der letzten 24 h, Uptime
-- Nur öffentliche http(s)-Adressen werden akzeptiert
+- Dashboard: letzte Antwortzeit, Durchschnitt und p99 der letzten 24 h, Uptime, Sparkline
+- Detailseite mit Zeitraum 1h / 6h / 24h / 7d: Antwortzeit-Verlauf (Ø, p99, Fehler), Verfügbarkeits-Streifen,
+  Verteilung der Antwortzeiten, Zeitaufteilung (DNS, Verbindung, TLS, Server-Wartezeit, Download),
+  Ausfälle mit Dauer, Protokoll, Server, Weiterleitungen, Antwortgröße, Ablauf des TLS-Zertifikats
+- Nur öffentliche http(s)-Adressen werden akzeptiert. Die Prüfung blockiert interne Adressen auch beim
+  Verbindungsaufbau, also nach DNS und bei Weiterleitungen
 
 ## Starten
 

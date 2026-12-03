@@ -144,3 +144,32 @@ func TestDeletingALinkRemovesItsChecks(t *testing.T) {
 
 	client.AssertDatabaseMissing("link_checks", map[string]any{"link_id": link.ID})
 }
+
+func TestTheDetailPageDeliversChartData(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	link := createLink(t, client, user.ID, "https://example.com")
+
+	fast, slow := int64(120), int64(480)
+	for _, check := range []models.Check{
+		{LinkID: link.ID, OK: true, ResponseMs: &fast},
+		{LinkID: link.ID, OK: true, ResponseMs: &slow},
+		{LinkID: link.ID, OK: false},
+	} {
+		if err := model.Create(client.Context(), &check); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	path := fmt.Sprintf("/links/%d", link.ID)
+
+	client.ActingAs(&user).Get(path+"?range=1h").
+		AssertOK().
+		AssertInertia("Links/Show").
+		AssertProp("range", "1h").
+		AssertProp("stats.checks", 3).
+		AssertProp("stats.avg_ms", 300).
+		AssertProp("incidents.0.reason", "unknown")
+
+	client.ActingAs(&user).Get(path+"?range=bogus").AssertOK().AssertProp("range", "24h")
+}

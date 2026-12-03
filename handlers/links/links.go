@@ -34,6 +34,11 @@ type linkRow struct {
 	Name  string           `json:"name"`
 	URL   string           `json:"url"`
 	Stats monitoring.Stats `json:"stats"`
+	Spark []*int64         `json:"spark"`
+}
+
+type ShowQuery struct {
+	Range string `json:"range"`
 }
 
 func Index(r *web.Request) *web.Response {
@@ -52,6 +57,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	now := time.Now()
 	byLink := map[int64][]models.Check{}
 	for _, check := range checks {
 		byLink[check.LinkID] = append(byLink[check.LinkID], check)
@@ -64,6 +70,7 @@ func Index(r *web.Request) *web.Response {
 			Name:  link.Name,
 			URL:   link.URL,
 			Stats: monitoring.Summarize(byLink[link.ID]),
+			Spark: monitoring.Sparkline(byLink[link.ID], now),
 		})
 	}
 
@@ -76,9 +83,17 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	window, err := model.Query[models.Check]().
+	var query ShowQuery
+	if err := r.QueryInto(&query); err != nil {
+		return web.Fail(err)
+	}
+
+	span := monitoring.RangeFor(query.Range)
+	now := time.Now()
+
+	checks, err := model.Query[models.Check]().
 		WhereEq("link_id", link.ID).
-		WhereGe("created_at", time.Now().Add(-monitoring.Window)).
+		WhereGe("created_at", now.Add(-span.Duration)).
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -87,16 +102,33 @@ func Show(r *web.Request) *web.Response {
 	recent, err := model.Query[models.Check]().
 		WhereEq("link_id", link.ID).
 		Latest("created_at").
-		Limit(50).
+		Limit(30).
 		Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
+	incidents := monitoring.Incidents(checks, now)
+	if len(incidents) > 10 {
+		incidents = incidents[:10]
+	}
+
+	var latest *models.Check
+	if len(recent) > 0 {
+		latest = &recent[0]
+	}
+
 	return inertia.Render("Links/Show", inertia.Props{
-		"link":   link,
-		"stats":  monitoring.Summarize(window),
-		"checks": recent,
+		"link":      link,
+		"range":     span.Key,
+		"ranges":    monitoring.RangeKeys(),
+		"stats":     monitoring.Summarize(checks),
+		"series":    monitoring.Bucketize(checks, span, now),
+		"histogram": monitoring.Histogram(checks),
+		"phases":    monitoring.AveragePhases(checks),
+		"incidents": incidents,
+		"latest":    latest,
+		"checks":    recent,
 	})
 }
 

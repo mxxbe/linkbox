@@ -1,6 +1,7 @@
 import { Form, Head, Link, usePoll } from '@inertiajs/react';
 
 import Field from '../../components/Field';
+import Sparkline from '../../components/Sparkline';
 import StatusBadge from '../../components/StatusBadge';
 import AppLayout from '../../layouts/AppLayout';
 import { ms, type Stats } from '../../types/monitoring';
@@ -10,6 +11,7 @@ interface LinkRow {
     name: string;
     url: string;
     stats: Stats;
+    spark: (number | null)[];
 }
 
 export default function Index({ links }: { links: LinkRow[] }) {
@@ -46,6 +48,7 @@ export default function Index({ links }: { links: LinkRow[] }) {
                             <tr>
                                 <th className="px-3 py-2 font-medium">Link</th>
                                 <th className="px-3 py-2 font-medium">Status</th>
+                                <th className="px-3 py-2 font-medium">24 h</th>
                                 <th className="px-3 py-2 text-right font-medium">Letzte</th>
                                 <th className="px-3 py-2 text-right font-medium">Ø 24 h</th>
                                 <th className="px-3 py-2 text-right font-medium">p99 24 h</th>
@@ -63,6 +66,9 @@ export default function Index({ links }: { links: LinkRow[] }) {
                                     </td>
                                     <td className="px-3 py-2">
                                         <StatusBadge up={link.stats.up} />
+                                    </td>
+                                    <td className="px-3 py-2">
+                                        <Sparkline values={link.spark} />
                                     </td>
                                     <td className="px-3 py-2 text-right tabular-nums">{ms(link.stats.last_ms)}</td>
                                     <td className="px-3 py-2 text-right tabular-nums">{ms(link.stats.avg_ms)}</td>

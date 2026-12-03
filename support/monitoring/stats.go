@@ -14,6 +14,7 @@ type Stats struct {
 	Checks    int        `json:"checks"`
 	Up        *bool      `json:"up"`
 	LastMs    *int64     `json:"last_ms"`
+	AvgBytes  *int64     `json:"avg_bytes"`
 	AvgMs     *int64     `json:"avg_ms"`
 	P99Ms     *int64     `json:"p99_ms"`
 	UptimePct *float64   `json:"uptime_pct"`
@@ -29,7 +30,7 @@ func Summarize(checks []models.Check) Stats {
 
 	latest := checks[0]
 	okCount := 0
-	var times []int64
+	var times, sizes []int64
 
 	for _, check := range checks {
 		if check.CreatedAt.After(latest.CreatedAt) || (check.CreatedAt.Equal(latest.CreatedAt) && check.ID > latest.ID) {
@@ -41,6 +42,9 @@ func Summarize(checks []models.Check) Stats {
 		if check.ResponseMs != nil {
 			times = append(times, *check.ResponseMs)
 		}
+		if check.SizeBytes != nil {
+			sizes = append(sizes, *check.SizeBytes)
+		}
 	}
 
 	up := latest.OK
@@ -49,6 +53,11 @@ func Summarize(checks []models.Check) Stats {
 	stats.UptimePct = &pct
 	stats.LastMs = latest.ResponseMs
 	stats.LastCheck = &latest.CreatedAt
+
+	if len(sizes) > 0 {
+		avg := average(sizes)
+		stats.AvgBytes = &avg
+	}
 
 	if len(times) > 0 {
 		avg := average(times)
