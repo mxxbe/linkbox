@@ -11,6 +11,7 @@ import {
     bytes,
     daysUntil,
     duration,
+    intervalLabel,
     ms,
     type Bin,
     type Check,
@@ -21,7 +22,7 @@ import {
 } from '../../types/monitoring';
 
 interface Props {
-    link: { id: number; name: string; url: string };
+    link: { id: number; name: string; url: string; interval_seconds: number };
     range: string;
     ranges: string[];
     stats: Stats;
@@ -83,16 +84,22 @@ export default function Show({
                     <a href={link.url} target="_blank" rel="noreferrer" className="text-sm text-zinc-500 underline">
                         {link.url}
                     </a>
+                    <p className="text-sm text-zinc-500">Prüfung: {intervalLabel(link.interval_seconds)}</p>
                 </div>
-                <Form
-                    action={`/links/${link.id}`}
-                    method="delete"
-                    onBefore={() => window.confirm('Diesen Link und alle Prüfungen löschen?')}
-                >
-                    <button type="submit" className="text-sm text-red-600 underline">
-                        Löschen
-                    </button>
-                </Form>
+                <div className="flex items-center gap-4 text-sm">
+                    <Link href={`/links/${link.id}/edit`} className="underline">
+                        Bearbeiten
+                    </Link>
+                    <Form
+                        action={`/links/${link.id}`}
+                        method="delete"
+                        onBefore={() => window.confirm('Diesen Link und alle Prüfungen löschen?')}
+                    >
+                        <button type="submit" className="text-red-600 underline">
+                            Löschen
+                        </button>
+                    </Form>
+                </div>
             </div>
 
             <nav
@@ -146,24 +153,39 @@ export default function Show({
             <Section title="Verbindung">
                 {latest ? (
                     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-                        <div>
-                            <dt className="text-zinc-500">Protokoll</dt>
-                            <dd>{latest.protocol ?? '–'}</dd>
-                        </div>
-                        <div>
-                            <dt className="text-zinc-500">Server</dt>
-                            <dd>{latest.server ?? '–'}</dd>
-                        </div>
-                        <div>
-                            <dt className="text-zinc-500">Weiterleitungen</dt>
-                            <dd>{latest.redirects}</dd>
-                        </div>
+                        {[
+                            ['Protokoll', latest.protocol],
+                            ['Server', latest.server],
+                            ['IP-Adresse', latest.remote_ip],
+                            ['TLS', [latest.tls_version, latest.tls_issuer].filter(Boolean).join(' · ') || null],
+                            ['Inhalt', latest.content_type],
+                            ['Kompression', latest.content_encoding],
+                            ['Cache', latest.cache_status],
+                            ['Weiterleitungen', String(latest.redirects)],
+                        ].map(([label, value]) => (
+                            <div key={label}>
+                                <dt className="text-zinc-500">{label}</dt>
+                                <dd className="break-words">{value ?? '–'}</dd>
+                            </div>
+                        ))}
                         <div>
                             <dt className="text-zinc-500">TLS-Zertifikat</dt>
                             <dd className={certDays !== null && certDays < 14 ? 'font-medium text-red-600' : ''}>
                                 {certDays === null ? '–' : `noch ${certDays} Tage`}
                             </dd>
                         </div>
+                        {latest.title && (
+                            <div className="col-span-2 sm:col-span-4">
+                                <dt className="text-zinc-500">Seitentitel</dt>
+                                <dd className="break-words">{latest.title}</dd>
+                            </div>
+                        )}
+                        {latest.final_url && (
+                            <div className="col-span-2 sm:col-span-4">
+                                <dt className="text-zinc-500">Landet nach Weiterleitung auf</dt>
+                                <dd className="break-all">{latest.final_url}</dd>
+                            </div>
+                        )}
                     </dl>
                 ) : (
                     <p className="text-sm text-zinc-500">Noch keine Prüfung.</p>

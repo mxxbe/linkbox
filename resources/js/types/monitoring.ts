@@ -52,8 +52,26 @@ export interface Check {
     server: string | null;
     tls_expires_at: string | null;
     error: string | null;
+    remote_ip: string | null;
+    tls_version: string | null;
+    tls_issuer: string | null;
+    content_type: string | null;
+    content_encoding: string | null;
+    cache_status: string | null;
+    final_url: string | null;
+    title: string | null;
     created_at: string;
 }
+
+export const INTERVALS = [60, 300, 900, 1800, 3600];
+
+export const intervalLabel = (seconds: number) => {
+    if (seconds === 60) {
+        return 'jede Minute';
+    }
+
+    return seconds < 3600 ? `alle ${seconds / 60} Min.` : `alle ${seconds / 3600} Std.`;
+};
 
 export const ms = (value: number | null) => (value === null ? '–' : `${value} ms`);
 

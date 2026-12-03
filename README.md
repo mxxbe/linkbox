@@ -9,6 +9,11 @@ Kleiner Uptime-Monitor, gebaut mit [Laravel for Go](https://laravel.com/go/docs)
 - Detailseite mit Zeitraum 1h / 6h / 24h / 7d: Antwortzeit-Verlauf (Ø, p99, Fehler), Verfügbarkeits-Streifen,
   Verteilung der Antwortzeiten, Zeitaufteilung (DNS, Verbindung, TLS, Server-Wartezeit, Download),
   Ausfälle mit Dauer, Protokoll, Server, Weiterleitungen, Antwortgröße, Ablauf des TLS-Zertifikats
+- Prüfintervall pro Link (1, 5, 15, 30, 60 Minuten) und Links bearbeiten
+- Pro Prüfung zusätzlich: IP, TLS-Version und Aussteller, Content-Type, Kompression, Cache-Status,
+  Weiterleitungsziel und Seitentitel
+- Status-Seiten: mehrere Links unter einer öffentlichen Adresse `/status/<uuid>`. Die Seite zeigt nur Name, Status,
+  Uptime und Antwortzeit, nie URLs oder Fehlertexte. Die Adresse lässt sich jederzeit erneuern
 - Nur öffentliche http(s)-Adressen werden akzeptiert. Die Prüfung blockiert interne Adressen auch beim
   Verbindungsaufbau, also nach DNS und bei Weiterleitungen
 

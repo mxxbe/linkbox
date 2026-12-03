@@ -5,9 +5,12 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"html"
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -17,9 +20,18 @@ import (
 	"app/models"
 )
 
-const probeTimeout = 10 * time.Second
+const (
+	probeTimeout  = 10 * time.Second
+	titleScanSize = 128 << 10
+)
 
-// trace collects what the transport sees while one probe runs.
+var titlePattern = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+
+// cacheHeaders are the response headers that CDNs use to say whether they served from cache.
+var cacheHeaders = []string{"CF-Cache-Status", "X-Cache", "X-Cache-Status", "X-Vercel-Cache"}
+
+// trace collects what the transport sees while one probe runs. Where a redirect
+// makes several requests, durations add up and the last response wins.
 type trace struct {
 	mu        sync.Mutex
 	started   time.Time
@@ -28,9 +40,11 @@ type trace struct {
 	tls       time.Duration
 	ttfb      time.Duration
 	redirects int
-	proto     string
-	server    string
+	remoteIP  string
+	last      *http.Response
 	certEnds  *time.Time
+	issuer    string
+	tlsName   string
 }
 
 type tracingTransport struct {
@@ -58,6 +72,13 @@ func (t *tracingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 				t.trace.add(&t.trace.tls, time.Since(tlsStart))
 			}
 		},
+		GotConn: func(info httptrace.GotConnInfo) {
+			if host, _, err := net.SplitHostPort(info.Conn.RemoteAddr().String()); err == nil {
+				t.trace.mu.Lock()
+				t.trace.remoteIP = host
+				t.trace.mu.Unlock()
+			}
+		},
 		GotFirstResponseByte: func() {
 			t.trace.set(&t.trace.ttfb, time.Since(t.trace.started))
 		},
@@ -70,11 +91,15 @@ func (t *tracingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 
 	t.trace.mu.Lock()
 	t.trace.redirects++
-	t.trace.proto = res.Proto
-	t.trace.server = res.Header.Get("Server")
+	t.trace.last = res
 	if res.TLS != nil && len(res.TLS.PeerCertificates) > 0 {
-		ends := res.TLS.PeerCertificates[0].NotAfter
-		t.trace.certEnds = &ends
+		cert := res.TLS.PeerCertificates[0]
+		t.trace.certEnds = &cert.NotAfter
+		t.trace.issuer = cert.Issuer.CommonName
+		if t.trace.issuer == "" && len(cert.Issuer.Organization) > 0 {
+			t.trace.issuer = cert.Issuer.Organization[0]
+		}
+		t.trace.tlsName = tls.VersionName(res.TLS.Version)
 	}
 	t.trace.mu.Unlock()
 
@@ -117,7 +142,7 @@ func Probe(ctx context.Context, target string) models.Check {
 	if err != nil {
 		message := describe(err)
 
-		return models.Check{Error: &message, Redirects: max(tr.redirects-1, 0)}
+		return models.Check{Error: &message, Redirects: max(tr.redirects-1, 0), RemoteIP: text(tr.remoteIP)}
 	}
 
 	status := res.Status
@@ -129,6 +154,10 @@ func Probe(ctx context.Context, target string) models.Check {
 		SizeBytes:    &size,
 		Redirects:    max(tr.redirects-1, 0),
 		TLSExpiresAt: tr.certEnds,
+		RemoteIP:     text(tr.remoteIP),
+		TLSIssuer:    text(tr.issuer),
+		TLSVersion:   text(tr.tlsName),
+		FinalURL:     finalURL(target, res.URL),
 	}
 
 	if tr.ttfb > 0 {
@@ -137,15 +166,87 @@ func Probe(ctx context.Context, target string) models.Check {
 		check.TLSMs = millis(tr.tls)
 		check.TTFBMs = millis(tr.ttfb)
 	}
-	if tr.proto != "" {
-		check.Protocol = &tr.proto
+
+	if tr.last != nil {
+		check.Protocol = text(tr.last.Proto)
 	}
-	if tr.server != "" {
-		server := tr.server
-		check.Server = &server
+
+	check.Server = text(res.Header.Get("Server"))
+	check.ContentType = text(strings.TrimSpace(strings.SplitN(res.Header.Get("Content-Type"), ";", 2)[0]))
+	check.ContentEncoding = text(res.Header.Get("Content-Encoding"))
+	if tr.last != nil && tr.last.Uncompressed {
+		// The transport asked for gzip and unpacked it, which also removes the header.
+		check.ContentEncoding = text("gzip")
+	}
+	check.CacheStatus = text(cacheStatus(res.Header))
+
+	if strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "html") {
+		check.Title = text(pageTitle(res.Body))
 	}
 
 	return check
+}
+
+func cacheStatus(header http.Header) string {
+	for _, name := range cacheHeaders {
+		if value := header.Get(name); value != "" {
+			return truncate(value, 60)
+		}
+	}
+
+	return ""
+}
+
+func pageTitle(body []byte) string {
+	if len(body) > titleScanSize {
+		body = body[:titleScanSize]
+	}
+
+	match := titlePattern.FindSubmatch(body)
+	if match == nil {
+		return ""
+	}
+
+	return truncate(strings.Join(strings.Fields(html.UnescapeString(string(match[1]))), " "), 200)
+}
+
+// finalURL is set only when redirects led somewhere else. Credentials and the query string are dropped.
+func finalURL(target string, final *url.URL) *string {
+	if final == nil {
+		return nil
+	}
+
+	clean := *final
+	clean.User, clean.RawQuery, clean.Fragment = nil, "", ""
+
+	original, err := url.Parse(target)
+	if err != nil {
+		return nil
+	}
+	original.User, original.RawQuery, original.Fragment = nil, "", ""
+
+	if clean.String() == original.String() {
+		return nil
+	}
+
+	return text(truncate(clean.String(), 2000))
+}
+
+func truncate(value string, limit int) string {
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value
+	}
+
+	return string(runes[:limit])
+}
+
+func text(value string) *string {
+	if value == "" {
+		return nil
+	}
+
+	return &value
 }
 
 // describe keeps the reason and drops the library's "the request to <url> failed:" prefix.

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
-	"go.laravel.com/queue"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -17,24 +17,35 @@ import (
 	"app/support/monitoring"
 )
 
-type StoreLink struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
+type LinkForm struct {
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	Interval int    `json:"interval"`
 }
 
-func (f *StoreLink) Rules() validation.Rules {
+func (f *LinkForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(120)),
 		rule.Field(&f.URL, rule.Required, rule.Max(2000), rule.Func(validTarget)),
+		rule.Field(&f.Interval, rule.In(monitoring.Intervals...)),
 	)
 }
 
+func (f *LinkForm) interval() int {
+	if f.Interval == 0 {
+		return monitoring.DefaultInterval
+	}
+
+	return f.Interval
+}
+
 type linkRow struct {
-	ID    int64            `json:"id"`
-	Name  string           `json:"name"`
-	URL   string           `json:"url"`
-	Stats monitoring.Stats `json:"stats"`
-	Spark []*int64         `json:"spark"`
+	ID       int64            `json:"id"`
+	Name     string           `json:"name"`
+	URL      string           `json:"url"`
+	Interval int              `json:"interval"`
+	Stats    monitoring.Stats `json:"stats"`
+	Spark    []*int64         `json:"spark"`
 }
 
 type ShowQuery struct {
@@ -66,11 +77,12 @@ func Index(r *web.Request) *web.Response {
 	rows := make([]linkRow, 0, len(links))
 	for _, link := range links {
 		rows = append(rows, linkRow{
-			ID:    link.ID,
-			Name:  link.Name,
-			URL:   link.URL,
-			Stats: monitoring.Summarize(byLink[link.ID]),
-			Spark: monitoring.Sparkline(byLink[link.ID], now),
+			ID:       link.ID,
+			Name:     link.Name,
+			URL:      link.URL,
+			Interval: link.IntervalSeconds,
+			Stats:    monitoring.Summarize(byLink[link.ID]),
+			Spark:    monitoring.Sparkline(byLink[link.ID], now),
 		})
 	}
 
@@ -133,21 +145,53 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	form, err := r.Validate[StoreLink]()
+	form, err := r.Validate[LinkForm]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	link := models.Link{UserID: models.CurrentUser(r).ID, Name: form.Name, URL: form.URL}
+	link := models.Link{UserID: models.CurrentUser(r).ID, Name: form.Name, URL: form.URL, IntervalSeconds: form.interval()}
 	if err := model.Create(r, &link); err != nil {
 		return web.Fail(err)
 	}
 
-	if _, err := queue.Dispatch(r, jobs.CheckLink{LinkID: link.ID}); err != nil {
+	if err := jobs.DispatchCheck(r, link, time.Now()); err != nil {
 		return web.Fail(err)
 	}
 
 	return web.RedirectRoute("dashboard")
+}
+
+func Edit(r *web.Request) *web.Response {
+	link, err := find(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Links/Edit", inertia.Props{"link": link, "intervals": monitoring.Intervals})
+}
+
+func Update(r *web.Request) *web.Response {
+	link, err := find(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	form, err := r.Validate[LinkForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	values := db.Values{"name": form.Name, "url": form.URL, "interval_seconds": form.interval()}
+	if err := model.Update(r, &link, values); err != nil {
+		return web.Fail(err)
+	}
+
+	if err := jobs.DispatchCheck(r, link, time.Now()); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.RedirectRoute("links.show", "link", link.ID)
 }
 
 func Destroy(r *web.Request) *web.Response {

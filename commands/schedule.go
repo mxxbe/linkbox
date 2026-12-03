@@ -2,26 +2,31 @@ package commands
 
 import (
 	"context"
+	"time"
 
-	"go.laravel.com/db"
-	"go.laravel.com/queue"
+	"go.laravel.com/model"
 	"go.laravel.com/schedule"
 
 	"app/jobs"
+	"app/models"
+	"app/support/monitoring"
 )
 
 func Schedule(ctx context.Context, s *schedule.Schedule) {
-	s.Call("dispatch-link-checks", dispatchLinkChecks).EveryMinute()
+	s.Call("dispatch-link-checks", func(ctx context.Context) error {
+		return DispatchDueChecks(ctx, time.Now())
+	}).EveryMinute()
 }
 
-func dispatchLinkChecks(ctx context.Context) error {
-	ids, err := db.Table("links").Pluck[int64](ctx, "id")
+// DispatchDueChecks queues a probe for every link whose time has come and books its next one.
+func DispatchDueChecks(ctx context.Context, now time.Time) error {
+	links, err := model.Query[models.Link]().Get(ctx)
 	if err != nil {
 		return err
 	}
 
-	for _, id := range ids {
-		if _, err := queue.Dispatch(ctx, jobs.CheckLink{LinkID: id}); err != nil {
+	for _, link := range monitoring.Due(links, now) {
+		if err := jobs.DispatchCheck(ctx, link, now); err != nil {
 			return err
 		}
 	}

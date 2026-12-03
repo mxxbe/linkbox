@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -167,8 +168,34 @@ func TestTracingTransportRecordsTimingsAndCertificate(t *testing.T) {
 	if tr.tls <= 0 || tr.connect <= 0 {
 		t.Errorf("tls %v connect %v should be measured", tr.tls, tr.connect)
 	}
-	if tr.certEnds == nil || tr.server != "testy" || tr.proto == "" || tr.redirects != 1 {
+	if tr.certEnds == nil || tr.last == nil || tr.last.Header.Get("Server") != "testy" || tr.last.Proto == "" || tr.redirects != 1 {
 		t.Errorf("unexpected trace %+v", tr)
+	}
+	if tr.remoteIP != "127.0.0.1" || tr.tlsName == "" || tr.issuer == "" {
+		t.Errorf("ip %q tls %q issuer %q should be recorded", tr.remoteIP, tr.tlsName, tr.issuer)
+	}
+}
+
+func TestPageTitleIsCleaned(t *testing.T) {
+	body := []byte("<html><head>\n<TITLE>\n  Hello &amp;   World \n</TITLE></head></html>")
+
+	if got := pageTitle(body); got != "Hello & World" {
+		t.Errorf("got %q", got)
+	}
+	if got := pageTitle([]byte("no title here")); got != "" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestFinalURLOnlyWhenRedirected(t *testing.T) {
+	same, _ := url.Parse("https://a.test/x?token=1")
+	moved, _ := url.Parse("https://user:pw@b.test/y?secret=2#frag")
+
+	if finalURL("https://a.test/x", same) != nil {
+		t.Error("same address should give nothing")
+	}
+	if got := finalURL("https://a.test/x", moved); got == nil || *got != "https://b.test/y" {
+		t.Errorf("got %v", got)
 	}
 }
 

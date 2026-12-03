@@ -5,9 +5,10 @@ interface Props {
     error?: string;
     autoComplete?: string;
     placeholder?: string;
+    defaultValue?: string;
 }
 
-export default function Field({ label, name, type = 'text', error, autoComplete, placeholder }: Props) {
+export default function Field({ label, name, type = 'text', error, autoComplete, placeholder, defaultValue }: Props) {
     return (
         <div>
             <label htmlFor={name} className="mb-1 block text-sm font-medium">
@@ -19,6 +20,7 @@ export default function Field({ label, name, type = 'text', error, autoComplete,
                 type={type}
                 autoComplete={autoComplete}
                 placeholder={placeholder}
+                defaultValue={defaultValue}
                 className="w-full rounded border border-zinc-300 px-3 py-2"
             />
             {error && <p className="mt-1 text-sm text-red-600">{error}</p>}

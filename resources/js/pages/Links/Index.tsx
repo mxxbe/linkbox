@@ -1,15 +1,17 @@
 import { Form, Head, Link, usePoll } from '@inertiajs/react';
 
 import Field from '../../components/Field';
+import IntervalSelect from '../../components/IntervalSelect';
 import Sparkline from '../../components/Sparkline';
 import StatusBadge from '../../components/StatusBadge';
 import AppLayout from '../../layouts/AppLayout';
-import { ms, type Stats } from '../../types/monitoring';
+import { intervalLabel, ms, type Stats } from '../../types/monitoring';
 
 interface LinkRow {
     id: number;
     name: string;
     url: string;
+    interval: number;
     stats: Stats;
     spark: (number | null)[];
 }
@@ -21,11 +23,17 @@ export default function Index({ links }: { links: LinkRow[] }) {
         <AppLayout>
             <Head title="Dashboard" />
 
-            <Form action="/links" method="post" resetOnSuccess className="mb-8 grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
+            <Form
+                action="/links"
+                method="post"
+                resetOnSuccess
+                className="mb-8 grid gap-3 sm:grid-cols-[1fr_2fr_auto_auto]"
+            >
                 {({ errors, processing }) => (
                     <>
                         <Field label="Name" name="name" placeholder="Meine Seite" error={errors.name} />
                         <Field label="URL" name="url" placeholder="https://example.com" error={errors.url} />
+                        <IntervalSelect error={errors.interval} />
                         <button
                             type="submit"
                             disabled={processing}
@@ -62,7 +70,9 @@ export default function Index({ links }: { links: LinkRow[] }) {
                                         <Link href={`/links/${link.id}`} className="font-medium underline">
                                             {link.name}
                                         </Link>
-                                        <div className="max-w-64 truncate text-xs text-zinc-500">{link.url}</div>
+                                        <div className="max-w-64 truncate text-xs text-zinc-500">
+                                            {link.url} · {intervalLabel(link.interval)}
+                                        </div>
                                     </td>
                                     <td className="px-3 py-2">
                                         <StatusBadge up={link.stats.up} />
