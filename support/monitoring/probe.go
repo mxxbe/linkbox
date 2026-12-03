@@ -3,9 +3,12 @@ package monitoring
 import (
 	"context"
 	"crypto/tls"
+	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"strings"
 	"sync"
 	"time"
 
@@ -112,7 +115,7 @@ func Probe(ctx context.Context, target string) models.Check {
 	defer tr.mu.Unlock()
 
 	if err != nil {
-		message := err.Error()
+		message := describe(err)
 
 		return models.Check{Error: &message, Redirects: max(tr.redirects-1, 0)}
 	}
@@ -143,6 +146,20 @@ func Probe(ctx context.Context, target string) models.Check {
 	}
 
 	return check
+}
+
+// describe keeps the reason and drops the library's "the request to <url> failed:" prefix.
+func describe(err error) string {
+	if conn, ok := errors.AsType[*httpclient.ConnectionError](err); ok && conn.Timeout() {
+		return fmt.Sprintf("timeout after %d s", int(probeTimeout.Seconds()))
+	}
+
+	message := err.Error()
+	if i := strings.Index(message, " failed: "); i >= 0 {
+		return message[i+len(" failed: "):]
+	}
+
+	return message
 }
 
 func millis(d time.Duration) *int64 {

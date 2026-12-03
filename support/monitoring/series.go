@@ -89,9 +89,9 @@ func Bucketize(checks []models.Check, r Range, end time.Time) []Point {
 	return points
 }
 
-// Sparkline is the hourly average of the last 24 hours, for the overview table.
+// Sparkline is the average per quarter hour over the last 24 hours, for the overview table.
 func Sparkline(checks []models.Check, end time.Time) []*int64 {
-	points := Bucketize(checks, Range{"24h", Window, time.Hour}, end)
+	points := Bucketize(checks, Range{"24h", Window, 15 * time.Minute}, end)
 	values := make([]*int64, len(points))
 	for i, point := range points {
 		values[i] = point.Avg
@@ -107,15 +107,16 @@ type Bin struct {
 
 var binEdges = []int64{50, 100, 200, 300, 500, 750, 1000, 2000}
 
+// binLabels are short on purpose: they sit under narrow columns.
+// Each bin runs from the previous edge up to its own, so "<100" means 50 up to 99.
+var binLabels = []string{"<50", "<100", "<200", "<300", "<500", "<750", "<1k", "<2k", "2k+"}
+
 // Histogram counts response times into fixed bins, to show how they spread.
 func Histogram(checks []models.Check) []Bin {
-	bins := make([]Bin, len(binEdges)+1)
-	low := int64(0)
-	for i, edge := range binEdges {
-		bins[i].Label = fmt.Sprintf("%d–%d", low, edge)
-		low = edge
+	bins := make([]Bin, len(binLabels))
+	for i, label := range binLabels {
+		bins[i].Label = label
 	}
-	bins[len(binEdges)].Label = fmt.Sprintf("≥%d", low)
 
 	for _, check := range checks {
 		if check.ResponseMs == nil {

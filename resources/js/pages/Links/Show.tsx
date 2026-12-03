@@ -204,7 +204,7 @@ export default function Show({
                                 <th className="py-2 pr-3 font-medium">Zeit</th>
                                 <th className="py-2 pr-3 font-medium">Ergebnis</th>
                                 <th className="py-2 pr-3 text-right font-medium">Antwort</th>
-                                <th className="py-2 pr-3 text-right font-medium">Erstes Byte</th>
+                                <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Erstes Byte</th>
                                 <th className="py-2 text-right font-medium">Größe</th>
                             </tr>
                         </thead>

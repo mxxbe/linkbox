@@ -22,12 +22,16 @@ export default function ResponseChart({ series, range }: { series: Point[]; rang
             : date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     };
 
+    if (!series.some((point) => point.avg !== null)) {
+        return <p className="py-8 text-center text-sm text-zinc-500">In diesem Zeitraum kam keine Antwort an.</p>;
+    }
+
     return (
         <ResponsiveContainer width="100%" height={260}>
             <ComposedChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" />
                 <XAxis dataKey="t" tickFormatter={label} minTickGap={32} fontSize={12} />
-                <YAxis yAxisId="ms" unit=" ms" width={64} fontSize={12} />
+                <YAxis yAxisId="ms" tickFormatter={(value: number) => `${value} ms`} width={72} fontSize={12} />
                 <YAxis yAxisId="failed" orientation="right" hide domain={[0, (max: number) => Math.max(max * 4, 4)]} />
                 <Tooltip
                     labelFormatter={(iso) => (typeof iso === 'string' ? new Date(iso).toLocaleString('de-DE') : '')}
@@ -35,7 +39,7 @@ export default function ResponseChart({ series, range }: { series: Point[]; rang
                         name === 'Fehlgeschlagen' ? [value, name] : [`${Number(value)} ms`, name]
                     }
                 />
-                <Legend />
+                <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
                 <Bar yAxisId="failed" dataKey="failed" name="Fehlgeschlagen" fill="#dc2626" isAnimationActive={false} />
                 <Area
                     yAxisId="ms"

@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -80,7 +81,7 @@ func TestHistogramBinsAreHalfOpen(t *testing.T) {
 		counts[bin.Label] = bin.Count
 	}
 
-	want := map[string]int{"0–50": 1, "50–100": 2, "100–200": 1, "≥2000": 1}
+	want := map[string]int{"<50": 1, "<100": 2, "<200": 1, "2k+": 1}
 	for label, n := range want {
 		if counts[label] != n {
 			t.Errorf("bin %s = %d, want %d (all: %v)", label, counts[label], n, counts)
@@ -168,5 +169,16 @@ func TestTracingTransportRecordsTimingsAndCertificate(t *testing.T) {
 	}
 	if tr.certEnds == nil || tr.server != "testy" || tr.proto == "" || tr.redirects != 1 {
 		t.Errorf("unexpected trace %+v", tr)
+	}
+}
+
+func TestDescribeDropsTheLibraryPrefix(t *testing.T) {
+	err := errors.New("httpclient: the request to https://a.test failed: remote error: tls: internal error")
+
+	if got := describe(err); got != "remote error: tls: internal error" {
+		t.Errorf("got %q", got)
+	}
+	if got := describe(errors.New("plain")); got != "plain" {
+		t.Errorf("got %q", got)
 	}
 }

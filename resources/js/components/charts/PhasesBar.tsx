@@ -27,14 +27,23 @@ export default function PhasesBar({ phases }: { phases: Phases }) {
                     />
                 ))}
             </div>
-            <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-5">
+            <ul className="mt-4 flex flex-col gap-1.5 text-sm">
                 {parts.map((part) => (
                     <li key={part.key} className="flex items-center gap-2">
-                        <span className={`inline-block size-2.5 rounded-sm ${part.color}`} />
-                        <span className="text-zinc-500">{part.label}</span>
+                        <span className={`size-2.5 shrink-0 rounded-sm ${part.color}`} />
+                        <span className="grow text-zinc-600">{part.label}</span>
                         <span className="tabular-nums">{phases[part.key]} ms</span>
+                        <span className="w-10 text-right text-xs text-zinc-400 tabular-nums">
+                            {Math.round((phases[part.key] / total) * 100)} %
+                        </span>
                     </li>
                 ))}
+                <li className="mt-1 flex items-center gap-2 border-t border-zinc-100 pt-1.5 font-medium">
+                    <span className="size-2.5 shrink-0" />
+                    <span className="grow">Gesamt</span>
+                    <span className="tabular-nums">{total} ms</span>
+                    <span className="w-10" />
+                </li>
             </ul>
         </div>
     );
